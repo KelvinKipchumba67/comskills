@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Play } from "lucide-react";
 import { formatDuration } from "@/lib/format";
 import type { AnalysisResult, Moment } from "@/lib/analysis/types";
+import VideoPlayer from "@/components/VideoPlayer";
 
 const display = "font-[family-name:var(--font-sora)] tracking-[-0.03em]";
 const card = "rounded-[28px] bg-white shadow-[0_20px_50px_-22px_rgba(20,33,61,0.2)]";
@@ -24,6 +25,7 @@ type Props = {
     videoUrl: string | null;
     status: Status;
     error: string | null;
+    durationSeconds: number;
     analysis: AnalysisResult | null;
     transcript: string | null;
     startedAt: string | null; // when the current analysis began
@@ -31,7 +33,7 @@ type Props = {
 };
 
 export default function RecordingWorkspace({
-                                               id, videoUrl, status, error, analysis, transcript, startedAt, children,
+                                               id, videoUrl, status, error, analysis,durationSeconds, transcript, startedAt, children,
                                            }: Props) {
     const router = useRouter();
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -95,15 +97,15 @@ export default function RecordingWorkspace({
 
     return (
         <div>
-            <div className="overflow-hidden rounded-[28px] bg-black">
-                {videoUrl ? (
-                    <video ref={videoRef} src={videoUrl} controls playsInline className="aspect-video w-full" />
-                ) : (
+            {videoUrl ? (
+                <VideoPlayer src={videoUrl} durationHint={durationSeconds} videoRef={videoRef} />
+            ) : (
+                <div className="overflow-hidden rounded-[28px] bg-black">
                     <p className="grid aspect-video place-items-center px-6 text-center text-sm text-[#C9C3B8]">
                         This recording can&apos;t be played right now. Refresh the page to try again.
                     </p>
-                )}
-            </div>
+                </div>
+            )}
 
             {children}
 
