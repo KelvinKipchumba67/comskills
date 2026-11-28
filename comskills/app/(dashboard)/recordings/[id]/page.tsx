@@ -50,6 +50,7 @@ export default async function RecordingPage({ params }: { params: Promise<{ id: 
                 videoUrl={data?.signedUrl ?? null}
                 status={rec.analysisStatus}
                 error={rec.analysisError}
+                durationSeconds={rec.seconds}
                 analysis={(rec.analysis as AnalysisResult | null) ?? null}
                 transcript={rec.transcript}
                 startedAt={rec.analyzedAt ? rec.analyzedAt.toISOString() : null}
