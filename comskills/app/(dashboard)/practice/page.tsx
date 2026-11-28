@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RotateCcw, ArrowRight, CircleCheck, MessageCircleQuestion, Play, X } from "lucide-react";
 import Recorder from "@/components/Recorder";
+import VideoPlayer from "@/components/VideoPlayer";
 import { formatTime, type RecordingResult } from "@/hooks/useRecorder";
 import { uploadRecording } from "@/lib/uploadRecording";
 import WordPrompt from "@/components/WordPrompt";
@@ -85,16 +86,18 @@ export default function PracticePage() {
                         </div>
 
                         <div className="relative grid aspect-video place-items-center overflow-hidden rounded-[28px] bg-[#14213D] p-6 text-center">
-                            <video
-                                key={watching ? "play" : "bg"}
-                                src={result.url}
-                                controls={watching}
-                                muted={!watching}
-                                playsInline
-                                className={`absolute inset-0 h-full w-full ${
-                                    watching ? "bg-black object-contain" : "object-cover opacity-20 blur-[6px]"
-                                }`}
-                            />
+                            {watching ? (
+                                <div className="absolute inset-0">
+                                    <VideoPlayer src={result.url} durationHint={result.seconds} fill />
+                                </div>
+                            ) : (
+                                <video
+                                    src={result.url}
+                                    muted
+                                    playsInline
+                                    className="absolute inset-0 h-full w-full object-cover opacity-20 blur-[6px]"
+                                />
+                            )}
                             {watching ? (
                                 <button
                                     onClick={() => setWatching(false)}
