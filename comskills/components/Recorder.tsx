@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Camera } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Ban, Camera, ImagePlus, Sparkles } from "lucide-react";
 import { formatTime, useRecorder, type RecordingResult } from "@/hooks/useRecorder";
+import { PRESETS, type BackgroundChoice } from "@/lib/background/processor";
 
 const display = "font-[family-name:var(--font-sora)] tracking-[-0.03em]";
 const focus =
@@ -10,22 +11,86 @@ const focus =
 
 export default function Recorder({
                                      onComplete,
-                                     maxSeconds = 900,
+                                     maxSeconds = 300,
                                  }: {
     onComplete: (result: RecordingResult) => void;
     maxSeconds?: number;
 }) {
     const r = useRecorder({ onComplete, maxSeconds });
     const videoRef = useRef<HTMLVideoElement>(null);
+    const fileRef = useRef<HTMLInputElement>(null);
+    const thumbRef = useRef<string | null>(null);
+    const [panelOpen, setPanelOpen] = useState(false);
+    const [thumb, setThumb] = useState<string | null>(null);
+    const [uploadError, setUploadError] = useState<string | null>(null);
 
     useEffect(() => {
         if (videoRef.current) videoRef.current.srcObject = r.stream;
     }, [r.stream]);
 
+    useEffect(() => {
+        thumbRef.current = thumb;
+    }, [thumb]);
+    useEffect(() => () => {
+        if (thumbRef.current) URL.revokeObjectURL(thumbRef.current);
+    }, []);
+
     const live = r.status === "ready" || r.status === "countdown" || r.status === "recording";
+    const loadingEffect = r.effectStatus === "loading";
+    const bg = r.background;
+
+    function choose(choice: BackgroundChoice) {
+        setUploadError(null);
+        void r.setBackground(choice);
+    }
+
+    async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+            setUploadError("Choose an image under 10 MB.");
+            return;
+        }
+        try {
+            const bitmap = await createImageBitmap(file);
+            setThumb((old) => {
+                if (old) URL.revokeObjectURL(old);
+                return URL.createObjectURL(file);
+            });
+            choose({ kind: "image", bitmap });
+        } catch {
+            setUploadError("Couldn't read that image.");
+        }
+    }
+
+    // One swatch in the picker
+    const Tile = ({
+                      label, selected, onClick, children, style,
+                  }: {
+        label: string; selected: boolean; onClick: () => void; children?: React.ReactNode; style?: React.CSSProperties;
+    }) => (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={selected}
+            aria-label={label}
+            className={`flex flex-col items-center gap-1 ${focus}`}
+        >
+      <span
+          style={style}
+          className={`grid h-14 w-[72px] place-items-center overflow-hidden rounded-xl border-2 bg-[#2A3A5E] text-[#FAF8F5] ${
+              selected ? "border-[#FF7A59]" : "border-white/20 hover:border-white/50"
+          }`}
+      >
+        {children}
+      </span>
+            <span className="text-[11px] font-semibold text-[#FAF8F5]/85">{label}</span>
+        </button>
+    );
 
     return (
-        <div className="relative grid aspect-[3/4] place-items-center overflow-hidden rounded-[28px] bg-[#14213D] p-6 text-center sm:aspect-video">
+        <div className="relative grid aspect-video place-items-center overflow-hidden rounded-[28px] bg-[#14213D] p-6 text-center">
             {/* Live preview (mirrored, like a mirror) */}
             <video
                 ref={videoRef}
@@ -78,13 +143,80 @@ export default function Recorder({
         </span>
             )}
 
+            {/* Background picker (only before recording starts) */}
+            {r.status === "ready" && (
+                <>
+                    <button
+                        type="button"
+                        onClick={() => setPanelOpen((o) => !o)}
+                        aria-expanded={panelOpen}
+                        aria-label="Background"
+                        className={`absolute bottom-5 left-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#14213D]/75 px-3.5 text-xs font-extrabold uppercase tracking-[0.14em] text-[#FAF8F5] backdrop-blur hover:bg-[#14213D] sm:px-4 ${focus}`}
+                    >
+                        <Sparkles size={16} />
+                        <span className="hidden sm:inline">{bg.kind === "none" ? "Background" : "Background on"}</span>
+                    </button>
+
+                    {panelOpen && (
+                        <div
+                            role="group"
+                            aria-label="Choose a background"
+                            onKeyDown={(e) => e.key === "Escape" && setPanelOpen(false)}
+                            className="absolute bottom-20 left-5 w-[min(340px,calc(100%-2.5rem))] rounded-2xl bg-[#14213D]/92 p-4 text-left backdrop-blur"
+                        >
+                            <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#5FC3D4]">Background</p>
+                            <div className="mt-3 grid grid-cols-4 gap-x-2 gap-y-3">
+                                <Tile label="None" selected={bg.kind === "none"} onClick={() => choose({ kind: "none" })}>
+                                    <Ban size={20} />
+                                </Tile>
+                                <Tile
+                                    label="Blur"
+                                    selected={bg.kind === "blur"}
+                                    onClick={() => choose({ kind: "blur" })}
+                                    style={{ background: "radial-gradient(circle at 35% 40%, #8C97B2 0%, #4A5878 55%, #2A3A5E 100%)", filter: "blur(0px)" }}
+                                >
+                                    <span className="h-6 w-6 rounded-full bg-[#FAF8F5]/80 blur-[3px]" />
+                                </Tile>
+                                {PRESETS.map((p) => (
+                                    <Tile
+                                        key={p.id}
+                                        label={p.label}
+                                        selected={bg.kind === "preset" && bg.id === p.id}
+                                        onClick={() => choose({ kind: "preset", id: p.id })}
+                                        style={{ background: p.css }}
+                                    />
+                                ))}
+                                <Tile
+                                    label="Your image"
+                                    selected={bg.kind === "image"}
+                                    onClick={() => fileRef.current?.click()}
+                                    style={thumb ? { backgroundImage: `url(${thumb})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
+                                >
+                                    {!thumb && <ImagePlus size={20} />}
+                                </Tile>
+                            </div>
+                            <input ref={fileRef} type="file" accept="image/*" onChange={onFile} className="hidden" aria-label="Upload a background image" />
+
+                            <div aria-live="polite" className="mt-3 min-h-4 text-xs leading-snug">
+                                {loadingEffect && <p className="text-[#C9C3B8]">Loading the effect. The first time can take a few seconds.</p>}
+                                {(r.effectError || uploadError) && <p className="font-semibold text-[#FFB4A2]">{r.effectError ?? uploadError}</p>}
+                                {!loadingEffect && !r.effectError && !uploadError && bg.kind !== "none" && (
+                                    <p className="text-[#C9C3B8]">Done on your device. Keep this tab open while you record.</p>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </>
+            )}
+
             {/* Record / stop */}
             {(r.status === "ready" || r.status === "recording") && (
                 <div className="absolute bottom-5 flex flex-col items-center gap-2">
                     <button
                         onClick={r.status === "ready" ? r.start : r.stop}
+                        disabled={r.status === "ready" && loadingEffect}
                         aria-label={r.status === "ready" ? "Start recording" : "Stop recording"}
-                        className={`grid h-16 w-16 place-items-center rounded-full bg-[#FAF8F5] ring-4 ring-[#FAF8F5]/30 hover:scale-105 motion-reduce:hover:scale-100 ${focus}`}
+                        className={`grid h-16 w-16 place-items-center rounded-full bg-[#FAF8F5] ring-4 ring-[#FAF8F5]/30 hover:scale-105 disabled:opacity-50 motion-reduce:hover:scale-100 ${focus}`}
                     >
                         {r.status === "ready" ? (
                             <span className="h-7 w-7 rounded-full bg-[#FF7A59]" />
@@ -93,7 +225,9 @@ export default function Recorder({
                         )}
                     </button>
                     {r.status === "ready" && (
-                        <span className="text-xs text-[#FAF8F5]/80">Starts after a 3 second countdown</span>
+                        <span className="text-xs text-[#FAF8F5]/80">
+              {loadingEffect ? "Getting your background ready..." : "Starts after a 3 second countdown"}
+            </span>
                     )}
                 </div>
             )}
