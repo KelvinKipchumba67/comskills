@@ -151,9 +151,8 @@ export default function Recorder({
                         onClick={() => setPanelOpen((o) => !o)}
                         aria-expanded={panelOpen}
                         aria-label="Background"
-                        className={`absolute bottom-5 left-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#14213D]/75 px-3.5 text-xs font-extrabold uppercase tracking-[0.14em] text-[#FAF8F5] backdrop-blur hover:bg-[#14213D] sm:px-4 ${focus}`}
+                        className={`absolute bottom-5 left-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#14213D]/75 px-3.5 text-xs font-bold titlecase tracking-[0.14em] text-[#FAF8F5] backdrop-blur hover:bg-[#14213D] sm:px-4 ${focus}`}
                     >
-                        <Sparkles size={16} />
                         <span className="hidden sm:inline">{bg.kind === "none" ? "Background" : "Background on"}</span>
                     </button>
 
@@ -164,7 +163,7 @@ export default function Recorder({
                             onKeyDown={(e) => e.key === "Escape" && setPanelOpen(false)}
                             className="absolute bottom-20 left-5 w-[min(340px,calc(100%-2.5rem))] rounded-2xl bg-[#14213D]/92 p-4 text-left backdrop-blur"
                         >
-                            <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#5FC3D4]">Background</p>
+                            <p className="text-[11px] font-extrabold titlecase tracking-[0.14em] text-[#5FC3D4]">Background</p>
                             <div className="mt-3 grid grid-cols-4 gap-x-2 gap-y-3">
                                 <Tile label="None" selected={bg.kind === "none"} onClick={() => choose({ kind: "none" })}>
                                     <Ban size={20} />
