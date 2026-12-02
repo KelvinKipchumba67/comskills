@@ -1,17 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { BackgroundProcessor, type BackgroundChoice, type EffectStatus } from "@/lib/background/processor";
 
 export type RecordingResult = { blob: Blob; url: string; seconds: number; mimeType: string };
 export type RecorderStatus = "idle" | "requesting" | "ready" | "countdown" | "recording" | "error";
-
-//Picks the first one the browser supports.
 const MIME_TYPES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
-
-const MAX_SECONDS = 15 * 60;
-const VIDEO_BITS_PER_SECOND = 250_000;
-const AUDIO_BITS_PER_SECOND = 64_000;
-const STOP_AT_BYTES = 46 * 1024 * 1024;
 
 function pickMimeType() {
     if (typeof MediaRecorder === "undefined") return "";
@@ -39,21 +33,25 @@ type Options = {
     onComplete: (result: RecordingResult) => void;
 };
 
-export function useRecorder({ countdownFrom = 3, maxSeconds = MAX_SECONDS, onComplete }: Options) {
+export function useRecorder({ countdownFrom = 3, maxSeconds = 300, onComplete }: Options) {
     const [status, setStatus] = useState<RecorderStatus>("idle");
     const [error, setError] = useState<string | null>(null);
     const [count, setCount] = useState(0);
     const [elapsed, setElapsed] = useState(0);
-    const [stream, setStream] = useState<MediaStream | null>(null);
+    const [stream, setStream] = useState<MediaStream | null>(null); // what the preview shows
+    const [background, setBackgroundState] = useState<BackgroundChoice>({ kind: "none" });
+    const [effectStatus, setEffectStatus] = useState<EffectStatus>("idle");
+    const [effectError, setEffectError] = useState<string | null>(null);
 
     const streamRef = useRef<MediaStream | null>(null);
     const recorderRef = useRef<MediaRecorder | null>(null);
     const chunksRef = useRef<Blob[]>([]);
-    const bytesRef = useRef(0);
     const startedAtRef = useRef(0);
     const countdownRef = useRef<number | null>(null);
     const timerRef = useRef<number | null>(null);
     const onCompleteRef = useRef(onComplete);
+    const processorRef = useRef<BackgroundProcessor | null>(null);
+    const creatingRef = useRef<Promise<BackgroundProcessor> | null>(null);
 
     useEffect(() => {
         onCompleteRef.current = onComplete;
@@ -67,6 +65,8 @@ export function useRecorder({ countdownFrom = 3, maxSeconds = MAX_SECONDS, onCom
     }, []);
 
     const stopStream = useCallback(() => {
+        processorRef.current?.destroy();
+        processorRef.current = null;
         streamRef.current?.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
         setStream(null);
@@ -80,8 +80,7 @@ export function useRecorder({ countdownFrom = 3, maxSeconds = MAX_SECONDS, onCom
                 throw new Error("unsupported");
             }
             const s = await navigator.mediaDevices.getUserMedia({
-                // A smaller picture looks cleaner than a large one squeezed into a low bitrate.
-                video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } },
+                video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
                 audio: { echoCancellation: true, noiseSuppression: true },
             });
             streamRef.current = s;
@@ -94,23 +93,19 @@ export function useRecorder({ countdownFrom = 3, maxSeconds = MAX_SECONDS, onCom
     }, []);
 
     const beginRecording = useCallback(() => {
-        const s = streamRef.current;
+        const s = processorRef.current?.stream ?? streamRef.current;
         if (!s) return;
 
         const mimeType = pickMimeType();
         const recorder = new MediaRecorder(s, {
             ...(mimeType ? { mimeType } : {}),
-            videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
-            audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
+            videoBitsPerSecond: 1_000_000,
+            audioBitsPerSecond: 96_000,
         });
 
         chunksRef.current = [];
-        bytesRef.current = 0;
         recorder.ondataavailable = (e) => {
-            if (!e.data.size) return;
-            chunksRef.current.push(e.data);
-            bytesRef.current += e.data.size;
-            if (bytesRef.current >= STOP_AT_BYTES && recorder.state === "recording") recorder.stop();
+            if (e.data.size) chunksRef.current.push(e.data);
         };
         recorder.onstop = () => {
             const type = recorder.mimeType || mimeType || "video/webm";
@@ -167,9 +162,54 @@ export function useRecorder({ countdownFrom = 3, maxSeconds = MAX_SECONDS, onCom
                 r.onstop = null;
                 if (r.state !== "inactive") r.stop();
             }
+            processorRef.current?.destroy();
             streamRef.current?.getTracks().forEach((t) => t.stop());
         };
     }, [clearTimers]);
+    const setBackground = useCallback(async (choice: BackgroundChoice) => {
+        const camera = streamRef.current;
+        if (!camera || recorderRef.current?.state === "recording") return;
+        setEffectError(null);
 
-    return { status, error, count, elapsed, stream, maxSeconds, openCamera, start, stop, cancelCountdown };
+        if (choice.kind === "none") {
+            processorRef.current?.destroy();
+            processorRef.current = null;
+            setBackgroundState(choice);
+            setEffectStatus("idle");
+            setStream(camera); // straight from the camera again
+            return;
+        }
+
+        setBackgroundState(choice);
+        try {
+            creatingRef.current ??= BackgroundProcessor.create(camera, (st) => {
+                setEffectStatus(st);
+                if (st === "error") {
+                    setEffectError("Couldn't load the background effect. Check your connection and try again.");
+                    processorRef.current?.setChoice({ kind: "none" });
+                    setBackgroundState({ kind: "none" });
+                }
+            })
+                .then((p) => {
+                    processorRef.current = p;
+                    setStream(p.stream);
+                    return p;
+                })
+                .finally(() => {
+                    creatingRef.current = null;
+                });
+            const p = processorRef.current ?? (await creatingRef.current);
+            p.setChoice(choice);
+        } catch {
+            setEffectStatus("error");
+            setEffectError("Couldn't start the background effect on this device.");
+            setBackgroundState({ kind: "none" });
+            setStream(camera);
+        }
+    }, []);
+
+    return {
+        status, error, count, elapsed, stream, maxSeconds, openCamera, start, stop, cancelCountdown,
+        background, effectStatus, effectError, setBackground,
+    };
 }
