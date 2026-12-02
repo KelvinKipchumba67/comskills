@@ -174,7 +174,7 @@ See the in-app Privacy and Terms pages for the full details.
 - [x] Feedback history and progress tracking
 - [x] Lessons and resources
 - [ ] Follow-up questions after a recording
-- [ ] Self-service account deletion
+- [x] Self-service account deletion
 - [ ] Bot protection on sign in (CAPTCHA)
 - [ ] Automated tests
 - [ ] Multi-language support (the EN selector is in place)
