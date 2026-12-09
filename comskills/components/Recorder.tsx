@@ -1,13 +1,47 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Ban, Camera, ImagePlus, Sparkles } from "lucide-react";
+import { Ban, Camera, ImagePlus, ImageIcon } from "lucide-react";
 import { formatTime, useRecorder, type RecordingResult } from "@/hooks/useRecorder";
 import { PRESETS, type BackgroundChoice } from "@/lib/background/processor";
 
 const display = "font-[family-name:var(--font-sora)] tracking-[-0.03em]";
 const focus =
     "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FAF8F5]";
+
+function Tile({
+                  label,
+                  selected,
+                  onClick,
+                  children,
+                  style,
+              }: {
+    label: string;
+    selected: boolean;
+    onClick: () => void;
+    children?: React.ReactNode;
+    style?: React.CSSProperties;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={selected}
+            aria-label={label}
+            className={`flex w-full flex-col items-center gap-1 ${focus}`}
+        >
+            <span
+                style={style}
+                className={`grid h-14 w-full place-items-center overflow-hidden rounded-xl border-2 bg-[#2A3A5E] text-[#FAF8F5] ${
+                    selected ? "border-[#FF7A59]" : "border-white/20 hover:border-white/50"
+                }`}
+            >
+                {children}
+            </span>
+            <span className="text-[11px] font-semibold text-[#FAF8F5]/85">{label}</span>
+        </button>
+    );
+}
 
 export default function Recorder({
                                      onComplete,
@@ -34,6 +68,9 @@ export default function Recorder({
     useEffect(() => () => {
         if (thumbRef.current) URL.revokeObjectURL(thumbRef.current);
     }, []);
+    useEffect(() => {
+        if (r.status !== "ready") setPanelOpen(false);
+    }, [r.status]);
 
     const live = r.status === "ready" || r.status === "countdown" || r.status === "recording";
     const loadingEffect = r.effectStatus === "loading";
@@ -64,34 +101,8 @@ export default function Recorder({
         }
     }
 
-    // One swatch in the picker
-    const Tile = ({
-                      label, selected, onClick, children, style,
-                  }: {
-        label: string; selected: boolean; onClick: () => void; children?: React.ReactNode; style?: React.CSSProperties;
-    }) => (
-        <button
-            type="button"
-            onClick={onClick}
-            aria-pressed={selected}
-            aria-label={label}
-            className={`flex flex-col items-center gap-1 ${focus}`}
-        >
-      <span
-          style={style}
-          className={`grid h-14 w-[72px] place-items-center overflow-hidden rounded-xl border-2 bg-[#2A3A5E] text-[#FAF8F5] ${
-              selected ? "border-[#FF7A59]" : "border-white/20 hover:border-white/50"
-          }`}
-      >
-        {children}
-      </span>
-            <span className="text-[11px] font-semibold text-[#FAF8F5]/85">{label}</span>
-        </button>
-    );
-
     return (
-        <div className="relative grid aspect-video place-items-center overflow-hidden rounded-[28px] bg-[#14213D] p-6 text-center">
-            {/* Live preview (mirrored, like a mirror) */}
+        <div className="relative grid aspect-[3/4] place-items-center overflow-hidden rounded-[28px] bg-[#14213D] p-6 text-center sm:aspect-video">
             <video
                 ref={videoRef}
                 autoPlay
@@ -99,8 +110,6 @@ export default function Recorder({
                 playsInline
                 className={`absolute inset-0 h-full w-full -scale-x-100 object-cover ${live ? "" : "invisible"}`}
             />
-
-            {/* Before the camera is on */}
             {!live && (
                 <div className="relative flex max-w-md flex-col items-center gap-5">
                     <h2 className={`${display} text-[clamp(26px,4.5vw,44px)] font-extrabold leading-[1.02] text-[#FAF8F5]`}>
@@ -119,13 +128,11 @@ export default function Recorder({
                     </button>
                 </div>
             )}
-
-            {/* Countdown */}
             {r.status === "countdown" && (
                 <div className="absolute inset-0 grid place-items-center bg-[#14213D]/55" aria-live="assertive">
-          <span className={`${display} text-[clamp(96px,20vw,200px)] font-extrabold leading-none text-[#FAF8F5]`}>
-            {r.count}
-          </span>
+                    <span className={`${display} text-[clamp(96px,20vw,200px)] font-extrabold leading-none text-[#FAF8F5]`}>
+                        {r.count}
+                    </span>
                     <button
                         onClick={r.cancelCountdown}
                         className={`absolute bottom-6 text-xs font-extrabold uppercase tracking-[0.14em] text-[#FAF8F5] ${focus}`}
@@ -134,16 +141,12 @@ export default function Recorder({
                     </button>
                 </div>
             )}
-
-            {/* Timer */}
             {r.status === "recording" && (
                 <span className="absolute left-5 top-5 flex items-center gap-2 rounded-full bg-[#14213D]/70 px-3 py-1.5 font-mono text-xs font-semibold text-[#FAF8F5]">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-[#FF7A59] motion-reduce:animate-none" />
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[#FF7A59] motion-reduce:animate-none" />
                     {formatTime(r.elapsed)} / {formatTime(r.maxSeconds)}
-        </span>
+                </span>
             )}
-
-            {/* Background picker (only before recording starts) */}
             {r.status === "ready" && (
                 <>
                     <button
@@ -151,8 +154,9 @@ export default function Recorder({
                         onClick={() => setPanelOpen((o) => !o)}
                         aria-expanded={panelOpen}
                         aria-label="Background"
-                        className={`absolute bottom-5 left-5 inline-flex h-11 items-center gap-2 rounded-full bg-[#14213D]/75 px-3.5 text-xs font-bold titlecase tracking-[0.14em] text-[#FAF8F5] backdrop-blur hover:bg-[#14213D] sm:px-4 ${focus}`}
+                        className={`absolute bottom-5 left-5 inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-[#14213D]/75 px-3 text-xs font-bold titlecase tracking-[0.14em] text-[#FAF8F5] backdrop-blur hover:bg-[#14213D] sm:px-4 ${focus}`}
                     >
+                        <ImageIcon size={16} aria-hidden />
                         <span className="hidden sm:inline">{bg.kind === "none" ? "Background" : "Background on"}</span>
                     </button>
 
@@ -161,10 +165,10 @@ export default function Recorder({
                             role="group"
                             aria-label="Choose a background"
                             onKeyDown={(e) => e.key === "Escape" && setPanelOpen(false)}
-                            className="absolute bottom-20 left-5 w-[min(340px,calc(100%-2.5rem))] rounded-2xl bg-[#14213D]/92 p-4 text-left backdrop-blur"
+                            className="absolute bottom-28 left-3 right-3 max-h-[calc(100%-8rem)] overflow-y-auto rounded-2xl bg-[#14213D]/92 p-4 text-left backdrop-blur sm:left-5 sm:right-auto sm:w-[340px]"
                         >
                             <p className="text-[11px] font-extrabold titlecase tracking-[0.14em] text-[#5FC3D4]">Background</p>
-                            <div className="mt-3 grid grid-cols-4 gap-x-2 gap-y-3">
+                            <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4">
                                 <Tile label="None" selected={bg.kind === "none"} onClick={() => choose({ kind: "none" })}>
                                     <Ban size={20} />
                                 </Tile>
@@ -172,7 +176,7 @@ export default function Recorder({
                                     label="Blur"
                                     selected={bg.kind === "blur"}
                                     onClick={() => choose({ kind: "blur" })}
-                                    style={{ background: "radial-gradient(circle at 35% 40%, #8C97B2 0%, #4A5878 55%, #2A3A5E 100%)", filter: "blur(0px)" }}
+                                    style={{ background: "radial-gradient(circle at 35% 40%, #8C97B2 0%, #4A5878 55%, #2A3A5E 100%)" }}
                                 >
                                     <span className="h-6 w-6 rounded-full bg-[#FAF8F5]/80 blur-[3px]" />
                                 </Tile>
@@ -225,8 +229,8 @@ export default function Recorder({
                     </button>
                     {r.status === "ready" && (
                         <span className="text-xs text-[#FAF8F5]/80">
-              {loadingEffect ? "Getting your background ready..." : "Starts after a 3 second countdown"}
-            </span>
+                            {loadingEffect ? "Getting your background ready..." : "Starts after a 3 second countdown"}
+                        </span>
                     )}
                 </div>
             )}
